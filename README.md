@@ -3,7 +3,7 @@
 React 18과 Supabase를 연동해 읽은 책의 제목, 저자, 별점, 메모를 기록하고 관리하는 단일 페이지 애플리케이션(SPA)입니다.  
 별도의 빌드 도구 없이 단일 `index.html` 구조로 구성되어 있으며, 브라우저에서 Supabase Project URL과 Publishable key(또는 anon 키)를 직접 입력·검증해 연결할 수 있습니다.
 
-- **배포 URL:** file:///E:/%EA%B2%BD%EB%82%A8CODYSSEY/1-2(%EC%A0%9C%EC%B6%9C%EC%9A%A9)/index%20(3).html
+- **배포 URL:file:///E:/%EA%B2%BD%EB%82%A8CODYSSEY/1-2(%EC%A0%9C%EC%B6%9C%EC%9A%A9)/index%20(3).html
 - **GitHub Repository:** `https://github.com/your-username/your-repo-name`
 
 ---
