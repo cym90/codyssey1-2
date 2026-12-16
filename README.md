@@ -3,7 +3,8 @@
 읽은 책의 **제목 · 저자 · 별점 · 짧은 메모**를 기록하고, 목록에서 검색·필터링하고, 수정·삭제할 수 있는 React SPA입니다.
 백엔드는 **Supabase**(원격 DB)를 사용하며, 이 프로젝트의 핵심은 UI보다 **React의 컴포넌트 구조와 데이터 흐름(props / state / 이벤트 / 렌더링)** 입니다.
 
-
+- 🔗 배포 URL: `<배포 URL을 여기에 입력>`
+- 🔗 GitHub: `<레포지토리 URL을 여기에 입력>`
 
 ---
 
@@ -247,7 +248,98 @@ sequenceDiagram
 | 에러 | `ErrorState` | 요청에 실패했습니다. 다시 시도하세요. + 원인 + 다시 시도 버튼 |
 | 빈 상태 | `EmptyState` | 표시할 데이터가 없습니다. / 조건에 맞는 책이 없습니다. |
 
-## 7. 보안 메모
+## 7. useEffect — 언제 실행되고, 무엇에 의존하며, 데이터 요청과 어떤 관계인가
+
+### 7-1. 언제 실행되는가
+
+- 컴포넌트 함수는 **렌더링 중에 JSX를 계산하는 일만** 합니다. 서버 요청처럼 화면 밖의 일(부수 효과)은 렌더링이 끝나 **화면에 반영된 뒤** `useEffect`에서 실행합니다.
+- 실행 시점은 의존성 배열이 결정합니다.
+
+| 의존성 배열 | 실행 시점 | 이 프로젝트에서 |
+|---|---|---|
+| 생략 | 매 렌더링 후 | 사용하지 않음 (무한 루프 위험) |
+| `[]` | 마운트 후 **1회** | `useHashRoute` |
+| `[a, b]` | 마운트 후 1회 + `a` 또는 `b`가 **바뀔 때마다** | `useBooks`, `useBook` |
+
+- effect가 함수를 반환하면 그것이 **cleanup**입니다. 다음 effect 실행 직전, 그리고 언마운트될 때 실행됩니다.
+- 이 앱은 `React.StrictMode`를 쓰지 않고 production 빌드를 사용하므로, 개발 모드의 effect 이중 실행은 일어나지 않습니다.
+
+### 7-2. 프로젝트의 useEffect 3개
+
+| 위치 | 코드 | 의존성 | 실행 시점 | 하는 일 |
+|---|---|---|---|---|
+| `useHashRoute` | `addEventListener('hashchange', f)` | `[]` | 앱 마운트 시 1회 | 주소(hash)가 바뀔 때마다 `setPath` 호출. cleanup에서 `removeEventListener`로 리스너 해제 |
+| `useBooks` | `load()` | `[load]` | `HomePage` / `BookListPage` 마운트 시 | 책 **목록** 조회 |
+| `useBook(id)` | `load()` | `[load]` → `load`는 `[id]`에 의존 | `BookDetailPage` / `BookFormPage` 마운트 시, `id`가 바뀔 때 | 책 **1권** 조회 |
+
+### 7-3. 의존성이 연결되는 방식
+
+```jsx
+// useBook(id) — id가 바뀌면 load가 새로 만들어지고 → effect가 다시 실행된다
+const load = useCallback(async () => {
+  setLoading(true); setError(null);
+  const { data, error } = await db.from('books').select('*').eq('id', id).maybeSingle();
+  if (error) setError(error.message); else setBook(data);
+  setLoading(false);
+}, [id]);                          // ① id가 바뀔 때만 load 함수가 새로 만들어짐
+
+useEffect(() => { load(); }, [load]);   // ② load가 바뀔 때만 effect 실행
+```
+
+- `useBook`은 **`id` → `useCallback` → `load` → `useEffect`** 순서로 의존성이 이어집니다. 즉 `id`가 바뀌면 자동으로 다시 조회합니다.
+- `useBooks`의 `load`는 `useCallback(..., [])`이라 함수가 한 번만 만들어지므로, effect도 **마운트 시 1회**만 실행됩니다.
+- **왜 `useCallback`으로 감쌌나?** effect의 의존성 배열에 `load`를 넣어야 하는데, 함수는 렌더링마다 새로 만들어집니다. 그대로 두면 `load`가 매번 바뀌어 effect가 매번 실행되고, `load` 안의 `setLoading` 때문에 다시 렌더링되는 **무한 루프**가 됩니다. `useCallback`으로 함수의 정체성을 고정해 이를 막았습니다.
+- 같은 `load`를 `reload`로 내보내서, 에러 화면의 **"다시 시도"** 버튼(`onRetry`)이 effect를 거치지 않고 직접 호출합니다.
+
+### 7-4. 데이터 요청과의 관계 — 조회는 effect, 쓰기는 이벤트 핸들러
+
+| 요청 | 어디서 실행하나 | 이유 |
+|---|---|---|
+| 목록 조회 (`select`) | `useBooks`의 **useEffect** | 사용자의 행동 없이 "화면이 나타났을 때" 자동으로 필요함 |
+| 상세 조회 (`select ... eq('id')`) | `useBook`의 **useEffect** | 화면이 나타나거나 `id`가 바뀌었을 때 필요함 |
+| 등록 / 수정 (`insert`, `update`) | `BookFormPage.save` — **submit 이벤트 핸들러** | 사용자가 제출을 눌렀을 때만 실행해야 함 |
+| 삭제 (`delete`) | `BookDetailPage.del` — **클릭 이벤트 핸들러** | 사용자가 "정말 삭제"를 눌렀을 때만 실행해야 함 |
+| 다시 시도 | `ErrorState`의 `onRetry` → `reload()` | 사용자가 버튼을 눌렀을 때 직접 호출 |
+
+> 정리: **"화면이 나타나서 필요한 요청"은 useEffect, "사용자가 시킨 요청"은 이벤트 핸들러**에서 실행합니다.
+
+### 7-5. 조회 흐름 (`/books` 진입 시)
+
+```mermaid
+sequenceDiagram
+  participant R as React
+  participant P as BookListPage
+  participant H as useBooks 훅
+  participant S as Supabase
+
+  R->>P: ① 첫 렌더 (loading=true, books=[])
+  P-->>R: Loading 컴포넌트 반환 → 화면에 스피너 표시
+  R->>H: ② 화면 반영 후 useEffect 실행 → load()
+  H->>S: ③ select('*') 요청
+  S-->>H: ④ data 또는 error
+  H->>R: setBooks / setError + setLoading(false)
+  R->>P: ⑤ 리렌더 → 목록 / 에러 / 빈 상태 중 하나 표시
+```
+
+| 단계 | state | 화면 |
+|---|---|---|
+| 요청 중 | `loading=true` | `Loading` (스피너) |
+| 성공, 데이터 있음 | `books=[...]`, `loading=false` | `BookList` |
+| 성공, 데이터 없음 | `books=[]`, `loading=false` | `EmptyState` ("표시할 데이터가 없습니다.") |
+| 실패 | `error="..."`, `loading=false` | `ErrorState` + "다시 시도" |
+
+**다른 시나리오**
+- **상세 → 다른 책으로 이동**: `id`가 바뀜 → `useCallback([id])`로 `load`가 새로 만들어짐 → effect 재실행 → 재조회. (앱에서는 `key={id}`로 컴포넌트가 새로 만들어지기도 합니다.)
+- **저장/삭제 후 목록으로 이동**: `go('/books')` → `BookListPage`가 새로 마운트됨 → effect 실행 → **자동 재조회**. 그래서 목록을 직접 갱신하는 코드가 없어도 항상 최신입니다. (6-5 참고)
+- **언마운트**: `useHashRoute`의 cleanup이 `hashchange` 리스너를 해제합니다. 조회 effect에는 정리할 것이 없어 cleanup이 없습니다.
+
+### 7-6. 알아둘 점 (한계와 개선 여지)
+
+- **등록 화면(`/books/new`)에서도 `useBook('')`이 호출됩니다.** Hooks는 조건부로 호출할 수 없어서 훅 자체는 항상 실행하고, 결과는 `id &&` 조건으로 무시합니다. 그 결과 불필요한 조회 요청이 한 번 나갑니다. 개선하려면 `useBook` 안에서 `id`가 없으면 요청 없이 바로 종료하도록 바꾸면 됩니다.
+- **요청 취소 처리가 없습니다.** 응답이 오기 전에 다른 `id`로 바뀌면 이전 응답이 늦게 도착할 수 있는데, 현재는 `key={id}`로 컴포넌트를 새로 만들어 문제를 피합니다. 더 안전하게 하려면 cleanup에서 "무시 플래그"나 `AbortController`로 이전 요청을 무효화합니다.
+- **페이지가 바뀔 때마다 다시 조회합니다.** 데이터를 공유하는 캐시가 없기 때문입니다. 단순하고 항상 최신이라는 장점이 있고, 요청이 중복된다는 단점이 있습니다.
+
+## 8. 보안 메모
 
 - 클라이언트에는 **Publishable(anon) key만** 사용합니다. secret / `service_role` key는 코드와 레포에 절대 넣지 않습니다.
 - 학습용으로 RLS 정책을 전체 허용(`public all`)했습니다. 실제 서비스라면 Auth를 붙이고 사용자별 정책으로 바꿔야 합니다.
