@@ -125,7 +125,7 @@ flowchart LR
     classDef bug fill:#FDECE9,stroke:#B93829,color:#B93829
 ```
 
-| # | 그냥 실행하면 | `mypy --strict` (실행 전) |
+| # | 그냥 실행하면 | `엄격 모드 타입 검사(mypy --strict)` (실행 전) |
 |---|---|---|
 | ① | 추가는 되고 **삭제할 때** AttributeError | 빠진 Protocol 멤버 `rewrite` 지목 |
 | ② | 3000 입력에 "1 이상의 정수여야" — **엉뚱한 안내** | 인자 `str` → `int` 필요 |
