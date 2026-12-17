@@ -106,6 +106,7 @@ flowchart LR
 - `WARNING ⏱ LedgerService.month_summary 945.5ms (느림)` — 30만 건 요약
 - `WARNING ✗ LedgerCLI.handle: 없는 카테고리예요: 간식`
 - 손상된 JSONL 줄이 있어도 `[알 수 없는 오류] …` 를 보여 주고 다음 명령을 계속 받습니다.
+<img width="1038" height="594" alt="image" src="https://github.com/user-attachments/assets/bc3be747-a033-45fa-94c6-2dd4e123f527" />
 
 ## 5. 타입 힌트로 입출력 계약 명확히 하기
 
