@@ -265,18 +265,22 @@ sequenceDiagram
 
 ### 7-1. 언제 실행되는가
 
-- 컴포넌트 함수는 **렌더링 중에 JSX를 계산하는 일만** 합니다. 서버 요청처럼 화면 밖의 일(부수 효과)은 렌더링이 끝나 **화면에 반영된 뒤** `useEffect`에서 실행합니다.
-- 실행 시점은 의존성 배열이 결정합니다.
+<img width="1266" height="826" alt="image" src="https://github.com/user-attachments/assets/9ddf9dc5-fd04-4e7c-8e43-2d9ab4cc05bc" />
 
-| 의존성 배열 | 실행 시점 | 이 프로젝트에서 |
-|---|---|---|
-| 생략 | 매 렌더링 후 | 사용하지 않음 (무한 루프 위험) |
-| `[]` | 마운트 후 **1회** | `useHashRoute` |
-| `[a, b]` | 마운트 후 1회 + `a` 또는 `b`가 **바뀔 때마다** | `useBooks`, `useBook` |
+<img width="1266" height="466" alt="image" src="https://github.com/user-attachments/assets/3ff5f6f4-82aa-4a8e-a51e-142f1d8cb554" />
 
-- effect가 함수를 반환하면 그것이 **cleanup**입니다. 다음 effect 실행 직전, 그리고 언마운트될 때 실행됩니다.
-- 이 앱은 `React.StrictMode`를 쓰지 않고 production 빌드를 사용하므로, 개발 모드의 effect 이중 실행은 일어나지 않습니다.
 
+<img width="1266" height="598" alt="image" src="https://github.com/user-attachments/assets/962d864a-4a47-4f28-aa52-f2b2f1a6b636" />
+
+왜 useCallback이 필요한가
+
+함수는 렌더링할 때마다 새로 만들어집니다. 만약 useCallback 없이 load를 그냥 선언하면 다음과 같은 일이 벌어집니다.
+
+렌더링할 때마다 load가 새 함수가 됩니다.
+useEffect는 [load]가 바뀌었다고 판단해 다시 실행합니다.
+다시 요청을 보내고, 응답이 오면 상태를 바꿉니다.
+상태가 바뀌었으니 또 렌더링합니다.
+1번으로 돌아가 무한 요청이 발생합니다.
 ### 7-2. 프로젝트의 useEffect 3개
 
 | 위치 | 코드 | 의존성 | 실행 시점 | 하는 일 |
