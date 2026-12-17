@@ -1,362 +1,433 @@
-# 📚 책장 — 독서 기록 SPA
+# 💰 용돈기입장 — 타입 힌트로 입출력 계약 지키기
 
-읽은 책의 **제목 · 저자 · 별점 · 짧은 메모**를 기록하고, 목록에서 검색·필터링하고, 수정·삭제할 수 있는 React SPA입니다.
-백엔드는 **Supabase**(원격 DB)를 사용하며, 이 프로젝트의 핵심은 UI보다 **React의 컴포넌트 구조와 데이터 흐름(props / state / 이벤트 / 렌더링)** 입니다.
+8개 화면짜리 가계부 앱(거래 추가 · 거래내역 · 검색 · 월별 요약 · 예산 · 카테고리 · 수정·삭제 · 가져오기·내보내기)을 **파이썬 콘솔 프로그램**으로 옮긴 프로젝트입니다.
+이 저장소는 그중 **타입 힌트**에 집중합니다. 함수가 무엇을 받고 무엇을 돌려주는지(입출력 계약)를 코드에 적어 두면 어떤 이점이 생기는지 실제 코드와 실행 결과로 보여 줍니다.
 
-- 🔗 배포 URL: (https://github.com/cym90/codyssey1-2/tree/main)
-- 🔗 GitHub: (https://github.com/cym90/codyssey1-2)
+> 이 문서의 출력은 모두 Python 3.13 · mypy 2.3.1 · pytest 9.1.1 로 직접 실행해서 복사한 결과입니다.
 
 ---
 
-## 1. 기술 스택
+## 목차
 
-| 구분 | 사용 기술 |
+1. [한눈에 보기](#1-한눈에-보기)
+2. [계약이 적힌 곳 — 계층별 타입 힌트](#2-계약이-적힌-곳--계층별-타입-힌트)
+3. [실험: 새 기능을 붙이다 한 실수 5개](#3-실험-새-기능을-붙이다-한-실수-5개)
+4. [고친 코드](#4-고친-코드)
+5. [`type: ignore` 없애기 — 경계 함수와 ParamSpec](#5-type-ignore-없애기--경계-함수와-paramspec)
+6. [타입 힌트가 못 하는 일](#6-타입-힌트가-못-하는-일)
+7. [실행 방법](#7-실행-방법)
+8. [폴더 구조](#8-폴더-구조)
+
+---
+
+## 1. 한눈에 보기
+
+| 이점 | 이 프로젝트에서의 예 |
 |---|---|
-| UI | React 18.3.1 (UMD, 함수형 컴포넌트 + Hooks) |
-| 빌드 | 없음 — 브라우저에서 `@babel/standalone`으로 JSX 변환 |
-| 라우팅 | 직접 만든 해시 라우터 (`useHashRoute`, `location.hash`) |
-| 백엔드 | Supabase (PostgreSQL + `@supabase/supabase-js` 2.x) |
-| 스타일 | 순수 CSS (CSS 변수 사용) |
-| 폰트 | Gowun Batang, Noto Sans KR (Google Fonts) |
+| **실행 전에 버그 발견** | 실수 5개 전부 `mypy --strict` 가 실행 없이 찾아냄 (§3) |
+| **드물게 실행되는 경로까지 검사** | 예산이 없는 달에만 터지는 `None - int` 를 테스트 데이터 없이 발견 |
+| **조용한 버그 차단** | 예외 없이 화면이 한 글자씩 깨지는 버그(`str` ↔ `list[str]`)를 발견 |
+| **리팩터링 안전망** | 저장소 계약을 `save_all` → `rewrite` 로 바꾼 뒤 잊힌 가짜 저장소를 발견 |
+| **문서 역할** | `add(..., type_: TxType, amount: int) -> Transaction` 한 줄이 사용법 설명서 |
+| **경계를 분명하게** | "바깥 글자(str) → 안쪽 타입(int, TxType)" 변환을 한 곳에 모음 (§5) |
 
-## 2. 주요 기능
-
-- 책 **목록 조회** (최신순) / **상세 조회** (라우트 파라미터 `:id`)
-- 책 **등록 · 수정 · 삭제** (삭제는 2단계 확인)
-- 목록 **검색**(제목/저자) + **별점 필터**
-- 폼 **유효성 검증**, 필드별 에러 메시지, **제출 중 상태**, 요청 실패 메시지
-- **로딩 / 에러(다시 시도) / 빈 상태**를 공통 컴포넌트로 통일
-- 저장·삭제 성공 시 **토스트 알림**
-- 잘못된 주소 접근 시 **Not Found** 화면
-
-## 3. 라우트
-
-| 경로 | 페이지 | 설명 |
-|---|---|---|
-| `/` | `HomePage` | 소개 + 최근 추가한 책 3권 + Supabase 설정 |
-| `/books` | `BookListPage` | 전체 목록, 검색, 별점 필터 |
-| `/books/new` | `BookFormPage` | 책 등록 |
-| `/books/:id` | `BookDetailPage` | 상세, 수정/삭제 |
-| `/books/:id/edit` | `BookFormPage` | 책 수정 |
-| 그 외 | `NotFoundPage` | 잘못된 주소 |
-
-> 해시 방식이므로 실제 주소는 `https://.../#/books/123` 형태입니다.
-
-## 4. 실행 방법
-
-### 4-1. Supabase 준비
-1. [Supabase](https://supabase.com)에서 프로젝트를 만듭니다.
-2. **SQL Editor**에서 아래 SQL을 실행합니다.
-
-```sql
-create table books (
-  id uuid primary key default gen_random_uuid(),
-  title text not null,
-  author text,
-  rating int,
-  memo text,
-  created_at timestamptz default now()
-);
-alter table books enable row level security;
-create policy "public all" on books
-  for all using (true) with check (true);
-grant select, insert, update, delete on public.books to anon, authenticated;
-notify pgrst, 'reload schema';
+```mermaid
+flowchart LR
+    U["사용자 입력 · CSV<br/>(전부 str)"] -->|"parse_amount → int<br/>parse_type → TxType"| CLI["CLI 계층<br/>handle(line) → list[str]"]
+    CLI -->|"add(date: str, type_: TxType,<br/>category: str, amount: int)"| S["서비스 계층<br/>LedgerService"]
+    S -->|"→ Transaction<br/>→ MonthSummary"| CLI
+    S -->|"TransactionRepository<br/>(Protocol)"| R["저장소 계층<br/>Jsonl / Memory"]
+    R -->|"Iterator[Transaction]"| S
+    S --> M["모델 계층<br/>Transaction · MonthSummary<br/>__post_init__ 런타임 검증"]
 ```
 
-3. **Project URL**과 **Publishable key**(`sb_publishable_...`, 예전 이름 anon key)를 복사해 둡니다.
+화살표마다 붙은 타입이 계층 사이의 **계약**입니다. mypy는 화살표 양쪽이 이 계약을 지키는지 실행 전에 검사합니다.
 
-### 4-2. 로컬 실행
-빌드 도구가 필요 없습니다. 파일을 내려받아 간단한 서버로 열면 됩니다.
+---
+
+## 2. 계약이 적힌 곳 — 계층별 타입 힌트
+
+### 모델: 허용되는 값 자체를 타입으로
+
+```python
+# ledger/models.py
+TxType = Literal["income", "expense"]          # str 이 아니라 "이 두 글자만"
+
+@dataclass
+class Transaction:
+    id: int
+    date: str                     # YYYY-MM-DD
+    type: TxType
+    category: str
+    amount: int                   # 1 이상의 정수(원)
+    memo: str = ""
+    tags: str = ""
+
+@dataclass
+class MonthSummary:
+    month: str
+    income: int
+    expense: int
+    top3: list[tuple[str, int, float]]      # (카테고리, 금액, 비율%)
+    budget: int | None                      # 예산을 안 정한 달은 None
+```
+
+`budget: int | None` 한 줄이 "예산이 없을 수 있다"는 사실을 코드에 남깁니다. 이걸 쓰는 쪽이 `None` 처리를 잊으면 mypy가 알려 줍니다(§3 실수 4).
+
+### 저장소: `Protocol` 로 "무엇을 할 수 있어야 하는지"만 약속
+
+```python
+# ledger/repository.py
+Transform = Callable[[Iterator[Transaction]], Iterator[Transaction]]
+
+class TransactionRepository(Protocol):
+    """서비스가 아는 것은 이 약속뿐이다. (파일이든 메모리든 상관없음)"""
+    def iter_all(self) -> Iterator[Transaction]: ...
+    def append(self, tx: Transaction) -> None: ...
+    def rewrite(self, transform: Transform) -> None: ...
+```
+
+`JsonlTransactionRepository` 는 이 클래스를 상속하지 않습니다. 메서드 세 개의 이름과 타입이 맞기만 하면 계약을 지킨 것으로 봅니다(구조적 타이핑). 그래서 테스트용 메모리 저장소도 같은 계약을 따를 수 있습니다.
+
+### 서비스: 화면 하나 = 계약 하나
+
+```python
+# ledger/service.py — 화면 1: 거래 추가
+@logged
+@timed
+def add(self, date: str, type_: TxType, category: str, amount: int,
+        memo: str = "", tags: str = "") -> Transaction: ...
+
+def month_summary(self, month: str) -> MonthSummary: ...     # 화면 4
+def import_csv(self, path: str) -> ImportReport: ...         # 화면 8
+```
+
+### CLI: 사용자와 맞닿는 경계
+
+```python
+# ledger/cli.py
+def parse_amount(text: str) -> int:              # "3,000원" → 3000
+    digits = text.replace(",", "").replace("원", "")
+    if not digits.isdigit():
+        raise ValueError("금액은 숫자로 입력해 주세요")
+    return int(digits)
+
+@handle_errors
+def handle(self, line: str) -> list[str]: ...    # 출력은 항상 "줄의 목록"
+```
+
+---
+
+## 3. 실험: 새 기능을 붙이다 한 실수 5개
+
+"빠른 추가"와 "예산 알림" 기능을 붙이면서 흔히 하는 실수 5개를 일부러 넣었습니다 → [`examples/feature_buggy.py`](examples/feature_buggy.py)
+
+```python
+# 실수 1: 테스트용 가짜 저장소를 예전 계약(save_all)대로 만들었다 — 지금 계약은 rewrite
+class MemoryRepo:
+    def iter_all(self) -> Iterator[Transaction]: ...
+    def append(self, tx: Transaction) -> None: ...
+    def save_all(self, txs: list[Transaction]) -> None: ...
+
+def make_service(data_dir: str) -> LedgerService:
+    return LedgerService(MemoryRepo(), JsonSettingsRepository(f"{data_dir}/settings.json"))
+
+# 실수 2: input() 결과(str)를 그대로 금액에
+def quick_add(service: LedgerService) -> Transaction:
+    amount = input("금액: ")
+    return service.add("2026-12-17", "expense", "식비", amount)
+
+# 실수 3: 화면에 보이는 한국어 구분('지출')을 그대로 넘김
+def add_lunch(service: LedgerService) -> Transaction:
+    return service.add("2026-12-17", "지출", "식비", 3000)
+
+# 실수 4: 예산을 정하지 않은 달(budget=None)도 있다는 걸 잊음
+def budget_alert(service: LedgerService, month: str) -> str:
+    s = service.month_summary(month)
+    left = s.budget - s.expense
+    return f"남은 예산 {left:,}원"
+
+# 실수 5: CLI 명령은 list[str] 을 돌려줘야 하는데 str 을 돌려줌
+def cmd_alert(service: LedgerService, args: list[str]) -> list[str]:
+    return budget_alert(service, args[0])
+```
+
+### 타입 검사 결과 — 실행하지 않고 5개 전부 발견
+
+```console
+$ MYPYPATH=. mypy --strict examples/feature_buggy.py
+examples/feature_buggy.py:28: error: Argument 1 to "LedgerService" has incompatible type "MemoryRepo"; expected "TransactionRepository"  [arg-type]
+examples/feature_buggy.py:28: note: "MemoryRepo" is missing following "TransactionRepository" protocol member:
+examples/feature_buggy.py:28: note:     rewrite
+examples/feature_buggy.py:34: error: Argument 4 to "add" of "LedgerService" has incompatible type "str"; expected "int"  [arg-type]
+examples/feature_buggy.py:39: error: Argument 2 to "add" of "LedgerService" has incompatible type "Literal['지출']"; expected "Literal['income', 'expense']"  [arg-type]
+examples/feature_buggy.py:45: error: Unsupported operand types for - ("None" and "int")  [operator]
+examples/feature_buggy.py:45: note: Left operand is of type "int | None"
+examples/feature_buggy.py:51: error: Incompatible return value type (got "str", expected "list[str]")  [return-value]
+Found 5 errors in 1 file (checked 1 source file)
+```
+
+### 타입 검사 없이 그냥 실행하면 — 사용자가 3000 을 입력했다고 가정
+
+```console
+$ PYTHONPATH=.:examples python examples/runtime_check.py
+[실수 1 · 추가] 오류 없음 → 1
+[실수 1 · 삭제] AttributeError: 'MemoryRepo' object has no attribute 'rewrite'
+[실수 2 · 빠른 추가(3000 입력)] ValueError: 금액은 1 이상의 정수여야 해요
+[실수 3 · '지출'] ValueError: 구분은 income 또는 expense 여야 해요
+[실수 4 · 예산 있는 12월] 오류 없음 → '남은 예산 297,000원'
+[실수 4 · 예산 없는 11월] TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'
+[실수 5 · CLI 출력 처음 6줄]
+ledger> '남'
+ledger> '은'
+ledger> ' '
+ledger> '예'
+ledger> '산'
+ledger> ' '
+```
+
+### 비교
+
+| # | 실수 | 타입 검사 없이 실행하면 | mypy 가 알려 주는 것 | 얻는 이점 |
+|---|---|---|---|---|
+| 1 | 예전 계약의 가짜 저장소 | 추가는 **잘 됨**. 삭제를 눌러야 비로소 `AttributeError` | 어떤 계약의 **어떤 메서드**(`rewrite`)가 빠졌는지 | 리팩터링 안전망 |
+| 2 | `str` 금액 | 3000 을 입력했는데 "1 이상의 정수여야 해요" — **엉뚱한 안내** | 4번째 인자가 `str`, 필요한 건 `int` | 원인 위치를 정확히 |
+| 3 | `"지출"` 전달 | 실행해야 `ValueError` | 허용되는 값 목록 `'income' \| 'expense'` | `Literal` = 오타 방지 |
+| 4 | `None` 처리 누락 | 12월은 **정상**, 예산 없는 11월에만 `TypeError` | 왼쪽이 `int \| None` | 드문 경로까지 검사 |
+| 5 | `str` 반환 | **예외 없음.** 화면이 한 글자씩 깨짐 | 반환 `str`, 필요한 건 `list[str]` | 조용한 버그 차단 |
+
+실수 2·3은 런타임 검증(§6)이 막아 주긴 했지만 실행해 봐야 알 수 있었고, 실수 2는 안내까지 틀렸습니다.
+실수 1·4는 **특정 버튼이나 특정 달**에서만 드러나서 테스트를 빠뜨리기 쉽고, 실수 5는 예외조차 나지 않습니다. 타입 검사는 다섯 개 모두를 **같은 시점(코드를 저장한 직후)**에 같은 방식으로 찾아 줍니다.
+
+---
+
+## 4. 고친 코드
+
+→ [`examples/feature_fixed.py`](examples/feature_fixed.py)
+
+```python
+class MemoryRepo:                                             # 수정 1: 현재 계약(rewrite)대로
+    ...
+    def rewrite(self, transform: Transform) -> None:
+        self.items = list(transform(self.iter_all()))
+
+def quick_add(service: LedgerService) -> Transaction:
+    amount = parse_amount(input("금액: "))                     # 수정 2: 경계에서 str -> int
+    return service.add("2026-12-17", "expense", "식비", amount)
+
+def add_lunch(service: LedgerService) -> Transaction:
+    return service.add("2026-12-17", parse_type("지출"), "식비", 3000)   # 수정 3: 화면 글자 -> TxType
+
+def budget_alert(service: LedgerService, month: str) -> str:
+    s = service.month_summary(month)
+    if s.budget is None:                                      # 수정 4: None 먼저 처리
+        return f"{month} 예산이 아직 없어요"
+    return f"남은 예산 {won(s.budget - s.expense)}"           # 여기서 s.budget 은 int 로 좁혀짐
+
+def cmd_alert(service: LedgerService, args: list[str]) -> list[str]:
+    return [budget_alert(service, args[0])]                   # 수정 5: list[str] 로
+```
+
+수정 4의 `if s.budget is None: return ...` 뒤에서는 mypy가 `s.budget` 을 `int` 로 **좁혀서(narrowing)** 봅니다. 그래서 뺄셈 줄에 더 이상 오류가 나지 않습니다.
+
+```console
+$ mypy                      # pyproject.toml 설정: strict, ledger + main.py + 예제 + 테스트
+Success: no issues found in 9 source files
+
+$ echo 3000 | PYTHONPATH=. python examples/feature_fixed.py
+금액: quick_add → Transaction(id=1, date='2026-12-17', type='expense', category='식비', amount=3000, memo='식비', tags='')
+add_lunch → Transaction(id=2, date='2026-12-17', type='expense', category='식비', amount=3000, memo='식비', tags='')
+delete(1) 후 남은 거래 수: 1
+ledger> 남은 예산 297,000원
+ledger> 2026-11 예산이 아직 없어요
+```
+
+---
+
+## 5. `type: ignore` 없애기 — 경계 함수와 ParamSpec
+
+처음 버전에는 `# type: ignore` 가 네 군데 있었습니다. "여기는 검사하지 마"라는 표시이므로, 계약에 **구멍**이 네 개 있었던 셈입니다. 지금은 0개입니다.
+
+```console
+$ grep -rn "type: ignore" ledger main.py
+(결과 없음)
+```
+
+### ① CLI·CSV 의 구분 값 → `parse_type()` 경계 함수
+
+**전** — 딕셔너리 값이 그냥 `str` 이라 `TxType` 자리에 넣으려면 검사를 꺼야 했습니다.
+
+```python
+TYPE_KO = {"수입": "income", "지출": "expense", ...}               # dict[str, str]
+t = self.service.add(a[1], TYPE_KO[a[0]], ...)  # type: ignore[arg-type]
+self._add(row["date"], row["type"], ...)        # type: ignore[arg-type]   (CSV 가져오기)
+```
+
+**후** — "아무 `str` 이나 받아서, 통과하면 반드시 `TxType`"이라는 계약을 가진 함수 하나로 모았습니다.
+
+```python
+# ledger/models.py
+TYPE_ALIASES: dict[str, TxType] = {"수입": "income", "지출": "expense",
+                                   "income": "income", "expense": "expense"}
+
+def parse_type(text: str) -> TxType:
+    """경계 함수: 아무 str 이나 받아서, 통과하면 반드시 TxType 을 돌려준다."""
+    t = TYPE_ALIASES.get(text.strip())
+    if t is None:
+        raise ValueError("구분은 수입/지출(income/expense) 중 하나여야 해요")
+    return t
+```
+
+```python
+t = self.service.add(a[1], parse_type(a[0]), a[2], parse_amount(a[3]), ...)            # CLI
+self._add(row["date"], parse_type(row["type"]), row["category"], amount, ...)          # CSV
+```
+
+덤으로 사용자 안내도 좋아졌습니다.
+
+```console
+ledger> add 지츨 2026-12-10 식비 3000
+ledger> [오류] 구분은 수입/지출(income/expense) 중 하나여야 해요
+ledger> add 지출 2026-12-10 식비 3,000원 붕어빵
+ledger> 저장했어요:
+  #9   2026-12-10  식비   붕어빵           -3,000원
+```
+
+### ② 데코레이터 → `ParamSpec` 으로 원래 계약 보존
+
+`@logged`, `@timed` 는 모든 서비스 메서드를 감쌉니다. 데코레이터의 타입을 대충 적으면 **감싼 순간 원래 함수의 계약이 사라집니다.**
+
+```python
+# 타입을 대충 적은 데코레이터
+def bad(func: Callable[..., Any]) -> Callable[..., Any]:
+    return func
+
+@bad
+def add(amount: int) -> int:
+    return amount
+
+add("3000")      # 명백한 실수인데…
+```
+
+```console
+$ mypy --strict bad_decorator.py
+Success: no issues found in 1 source file      ← 못 잡는다
+```
+
+`ParamSpec`(인자 목록 전체)과 `TypeVar`(반환 타입)로 "받은 함수와 **똑같은** 계약의 함수를 돌려준다"고 적으면 `type: ignore` 도 필요 없고 계약도 지켜집니다.
+
+```python
+# ledger/decorators.py
+P = ParamSpec("P")   # 감싸는 함수의 "인자 목록" 전체
+R = TypeVar("R")      # 감싸는 함수의 "반환 타입"
+
+def logged(func: Callable[P, R]) -> Callable[P, R]:
+    @functools.wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        ...
+        result = func(*args, **kwargs)
+        ...
+        return result
+    return wrapper
+```
+
+```console
+$ mypy --strict reveal.py          # reveal_type(LedgerService.add) — 모듈 경로는 줄여 표기
+note: Revealed type is "def (self: LedgerService, date: str, type_: Literal['income'] | Literal['expense'],
+      category: str, amount: int, memo: str =, tags: str =) -> Transaction"
+```
+
+데코레이터를 두 개 씌운 뒤에도 `add` 의 계약이 그대로 남아 있습니다. §3 의 실수 2·3을 잡을 수 있었던 이유가 이것입니다.
+
+---
+
+## 6. 타입 힌트가 못 하는 일
+
+타입 힌트는 **코드와 코드 사이의 약속**입니다. 파이썬은 실행 중에 이 약속을 강제하지 않습니다.
+
+| | 타입 힌트 (mypy) | 런타임 검증 |
+|---|---|---|
+| 언제 | 실행 **전** (저장·커밋·CI) | 실행 **중** |
+| 무엇을 | 함수끼리 주고받는 값의 **종류** | 사용자 입력·CSV·JSON 같은 **바깥 데이터의 실제 값** |
+| 여기서는 | `amount: int`, `TxType`, `int \| None`, `Protocol` | `parse_amount`, `parse_type`, `Transaction.__post_init__` |
+| 못 하는 것 | `amount=0`, 존재하지 않는 날짜, CSV 4행의 빈 금액 | 실행하지 않은 경로의 실수 |
+
+그래서 둘 다 둡니다. 모델 검증은 어떤 경로로 거래가 만들어지든 마지막에 한 번 더 막아 줍니다.
+
+```python
+# tests/test_contracts.py
+def test_model_still_guards_runtime_data() -> None:
+    # 타입 힌트는 실행 중에 강제되지 않는다 → 모델 검증이 마지막 방어선
+    with pytest.raises(ValueError, match="1 이상의 정수"):
+        Transaction(1, "2026-12-17", "expense", "식비", "3000")  # type: ignore[arg-type]
+```
+
+CSV 가져오기(화면 8)의 금액 0 행도 타입이 아니라 런타임 검증이 걸러 냅니다.
+
+```console
+ledger> import backup-2026-11.csv
+ledger> 총 5행 → 저장 3건 · 중복 1건 · 오류 1건
+  4행: 금액은 1 이상의 정수여야 해요
+```
+
+그 밖에 알아 둘 점:
+
+- `Any` 는 검사를 끕니다. JSONL을 읽는 `Transaction.from_dict(d: dict[str, Any])` 는 타입 검사가 보장하지 못하는 구간이고, 그래서 `__post_init__` 검증을 지나가게 했습니다.
+- 테스트 파일의 `# type: ignore[arg-type]` 는 **일부러** 틀린 값을 넣어 런타임 검증을 시험하는 곳이라 남겨 두었습니다.
+
+---
+
+## 7. 실행 방법
 
 ```bash
-git clone <레포지토리 URL>
-cd <레포 폴더>
-python3 -m http.server 5173
-# 브라우저에서 http://localhost:5173 접속
+pip install mypy pytest
+
+# 타입 검사 (pyproject.toml 의 strict 설정 사용)
+mypy
+
+# 테스트
+pytest -q
+
+# 실수 5개 — 타입 검사 / 그냥 실행
+MYPYPATH=. mypy --strict examples/feature_buggy.py
+PYTHONPATH=.:examples python examples/runtime_check.py
+
+# 고친 버전
+echo 3000 | PYTHONPATH=. python examples/feature_fixed.py
+
+# 가계부 앱 실행 (data/ 폴더에 저장)
+python main.py
 ```
 
-1. 홈 화면 아래 **Supabase 설정** 패널에 URL과 Publishable key를 입력합니다.
-2. **연결 확인 후 저장**을 누르면 `books` 테이블 접근을 확인한 뒤 값이 **이 브라우저의 localStorage**에 저장됩니다.
-
-### 4-3. 배포 (Vercel / Netlify / GitHub Pages)
-정적 파일 1개이므로 `index.html`로 올리면 됩니다.
-
-> ⚠️ **배포 전 필수:** localStorage 설정은 **브라우저마다 따로** 저장되므로, 배포한 사이트에 처음 접속한 사람은 "Supabase 설정이 필요합니다"를 보게 됩니다.
-> 코드 상단의 상수에 값을 직접 넣고 배포하세요.
->
-> ```js
-> const SUPABASE_URL = saved.url || 'https://xxxx.supabase.co';
-> const SUPABASE_ANON_KEY = saved.key || 'sb_publishable_...';
-> ```
->
-> - 여기에는 **Publishable(anon) key만** 넣습니다. `service_role` / secret key는 절대 넣지 않습니다.
-> - 위 SQL의 `public all` 정책은 학습용이라 누구나 읽고 쓸 수 있습니다.
-
-## 5. 파일 구조
-
-앱 전체가 `index.html` 한 파일 안에 있고, 주석 구분선으로 역할을 나눴습니다.
-
-```
-.
-├── index.html     # 전체 앱 (책장.html)
-└── README.md
+```console
+$ mypy
+Success: no issues found in 9 source files
+$ pytest -q
+.....                                                                    [100%]
+5 passed in 0.02s
 ```
 
-| 구간 (`index.html` 내부) | 역할 | 포함된 것 |
-|---|---|---|
-| `lib/supabaseClient` | DB 연결·API | `db`, `api.create / update / remove` |
-| `hooks` | 데이터·라우팅 로직 | `useHashRoute`, `useBooks`, `useBook` |
-| `components` | 재사용 UI | `Button`, `Field`, `Stars`, `Loading`, `ErrorState`, `EmptyState`, `BookCard`, `BookList`, `Layout`, `BookForm`, `SupabaseSetup` |
-| `pages` | 라우트 단위 화면 | `HomePage`, `BookListPage`, `BookDetailPage`, `BookFormPage`, `NotFoundPage` |
-| `App (routing)` | 라우팅 + 전역 알림 | `App` |
+`.github/workflows/typecheck.yml` 은 push·PR 때마다 `mypy` 와 `pytest` 를 돌리도록 적어 둔 설정입니다. 계약을 어긴 코드는 합쳐지기 전에 걸러집니다.
 
 ---
-reat에서 컴퓨넌트가 왜 필요한지 해당 책장 독서기록에서 어떤 기준으로 컴포넌트를 쪼갰는지 다이어그램
 
-<img width="1266" height="505" alt="image" src="https://github.com/user-attachments/assets/971f0ed7-1e9a-4b74-af6d-3c5fe2dd6cd5" />
-<img width="1066" height="754" alt="image" src="https://github.com/user-attachments/assets/e1d93062-3baa-4cb6-add1-be2cb22a5d81" />
-<img width="1196" height="594" alt="image" src="https://github.com/user-attachments/assets/47c75f63-8171-4c29-ad0e-c37db066aab6" />
+## 8. 폴더 구조
 
-그림에 없는 마지막 기준은 상태를 그 상태를 쓰는 컴포넌트 안에 둔다는 것입니다.
-
-입력값과 검증 에러는 BookForm 안에 있습니다.
-검색어와 최소 별점 필터는 BookListPage 안에 있습니다.
-삭제 확인 여부는 BookDetailPage 안에 있습니다.
-토스트 알림처럼 여러 페이지가 함께 쓰는 것만 ToastCtx로 위에서 내려줍니다.
-
----
-## 6. props와 state — 상태를 어디에 두었는가
-
-### 6-1. props와 state의 차이 (이 프로젝트 기준)
-
-| | props | state |
-|---|---|---|
-| 정의 | 부모가 자식에게 **내려주는** 값 | 컴포넌트가 **스스로 가진** 값 |
-| 변경 | 자식이 직접 바꿀 수 없음 (읽기 전용) | `setXxx`로만 변경 → 리렌더링 |
-| 예시 | `BookCard`의 `book`, `onClick` | `BookListPage`의 `q`, `min` |
-
-### 6-2. state가 있는 위치
-
-| 컴포넌트 | state | 이 위치에 둔 이유 |
-|---|---|---|
-| `App` | `path` (`useHashRoute` 훅), `toast` | 화면 전환과 알림은 앱 전체에 영향 → 최상단 |
-| `HomePage`, `BookListPage` | `books`, `loading`, `error` (`useBooks` 훅) | 이 페이지들만 목록이 필요 |
-| `BookDetailPage`, `BookFormPage` | `book`, `loading`, `error` (`useBook` 훅) | 이 페이지들만 책 1권이 필요 |
-| `BookListPage` | `q`, `min` | 입력창·셀렉트·목록의 **공통 부모**가 가져야 같이 반응 |
-| `BookDetailPage` | `ask`, `busy`, `fail` | 삭제 확인/진행/실패는 이 화면에서만 쓰는 UI 상태 |
-| `BookForm` | `v`, `errors`, `submitting`, `fail` | 입력 필드와 **미리보기**가 같은 `v`를 봐야 함 |
-| `SupabaseSetup` | `url`, `key`, `status`, `busy` | 설정 패널 내부에서만 쓰임 |
-
-> `BookListPage`의 `shown`(필터 결과)은 state가 아니라 `useMemo`로 `books`, `q`, `min`에서 **계산한 파생값**입니다. 중복 state를 만들지 않아 값이 어긋날 일이 없습니다.
-
-### 6-3. 하향 흐름 — props (부모 → 자식)
-
-```mermaid
-flowchart TD
-  App["App<br/>state: path, toast"]
-  App -->|"path, children(page)"| Layout
-  App -->|"id"| BookDetailPage
-  App -->|"id"| BookFormPage
-
-  BookListPage["BookListPage<br/>state: q, min, books"] -->|"books(shown)"| BookList
-  HomePage["HomePage<br/>state: books"] -->|"books(3권)"| BookList
-  BookList -->|"book, onClick"| BookCard
-  BookCard -->|"value"| Stars
-
-  BookFormPage["BookFormPage<br/>state: book"] -->|"initial, submitLabel, onSubmit"| BookForm
-  BookForm["BookForm<br/>state: v, errors, ..."] -->|"label, error, children"| Field
-  BookForm -->|"book = v (미리보기)"| BookCard
-  BookForm -->|"variant, loading"| Button
+```text
+ledger-type-contracts/
+├── ledger/
+│   ├── models.py        # TxType · Transaction · MonthSummary · parse_type   (모델)
+│   ├── repository.py    # TransactionRepository(Protocol) · Jsonl 구현         (저장소)
+│   ├── service.py       # LedgerService — 화면 8개의 기능                       (서비스)
+│   ├── cli.py           # parse_amount · 명령 처리 → list[str]                  (CLI)
+│   └── decorators.py    # logged · timed · handle_errors (ParamSpec)
+├── examples/
+│   ├── feature_buggy.py   # 실수 5개
+│   ├── feature_fixed.py   # 고친 버전
+│   └── runtime_check.py   # 타입 검사 없이 실행했을 때
+├── tests/test_contracts.py
+├── backup-2026-11.csv   # 가져오기 예제 (중복 1행 · 금액 0 행 포함)
+├── main.py              # 조립: 저장소 → 서비스 → CLI
+├── pyproject.toml       # mypy strict · pytest 설정
+└── .github/workflows/typecheck.yml
 ```
-
-| 부모 → 자식 | 내려주는 props | 의미 |
-|---|---|---|
-| `App` → `Layout` | `path`, `children` | 현재 메뉴 강조, 선택된 페이지 렌더링 |
-| `App` → 상세/폼 페이지 | `id` | URL에서 뽑은 책 id (`key={id}`로 id가 바뀌면 컴포넌트를 새로 생성) |
-| 목록 페이지 → `BookList` → `BookCard` | `books` → `book`, `onClick` | 데이터 + 클릭 시 동작 |
-| `BookFormPage` → `BookForm` | `initial`, `submitLabel`, `onSubmit` | 초기값, 버튼 문구, 저장 동작 |
-| 페이지 → `ErrorState` / `EmptyState` | `message`, `onRetry` / `message`, `action` | 에러·빈 상태 문구와 버튼 |
-| 여러 곳 → `Button` | `variant`, `loading`, `onClick` … | 모양/진행 중 상태 변경 (나머지는 `...p`로 전달) |
-
-### 6-4. 상향 흐름 — 자식이 부모에게 알리는 방법
-
-React의 데이터는 아래로만 흐르므로, 자식이 위로 알릴 때는 **부모가 내려준 함수를 호출**합니다.
-
-| 방식 | 예시 | 흐름 |
-|---|---|---|
-| **콜백 props** | `BookCard`의 `onClick` | 카드 클릭 → `BookList`가 만든 `() => go('/books/' + b.id)` 실행 → 주소 변경 |
-| **콜백 props** | `ErrorState`의 `onRetry` | "다시 시도" 클릭 → 부모 훅의 `reload()` → 데이터 재요청 |
-| **콜백 props** | `BookForm`의 `onSubmit(data)` | 폼 검증 통과 → **결과 데이터만** `BookFormPage.save`로 전달 |
-| **예외 전달** | `save` 안의 `throw error` | 저장 실패 → `BookForm`의 `try/catch`가 받아 `fail` 메시지 표시 |
-| **Context** | `ToastCtx`의 `notify` | 페이지 → (props 없이) `App`의 `setToast` 호출 → 토스트 표시 |
-| **URL(hash)** | `go(path)` | `location.hash` 변경 → `hashchange` → `App`의 `setPath` → 화면 전환 |
-
-**예: "책 등록" 한 번의 흐름**
-
-```mermaid
-sequenceDiagram
-  actor U as 사용자
-  participant F as BookForm
-  participant P as BookFormPage
-  participant S as Supabase
-  participant A as App
-
-  U->>F: 입력 (onChange → setV)
-  F-->>U: 미리보기(BookCard) 즉시 갱신
-  U->>F: 등록 버튼 (submit)
-  F->>F: validate() → errors, submitting=true
-  F->>P: onSubmit(data) ⬆
-  P->>S: api.create(data)
-  S-->>P: row (또는 error → throw)
-  P->>A: notify('등록했어요.') ⬆ (Context)
-  A->>A: setToast → 토스트 렌더링
-  P->>A: go('/books/' + row.id) → hash 변경 ⬆
-  A->>A: setPath → BookDetailPage 렌더링
-```
-
-### 6-5. 상태 끌어올리기(Lifting State Up) — 올린 것 / 올리지 않은 것
-
-**올린 것**
-- `q`, `min` → `BookListPage`: 검색창·별점 셀렉트·목록 모두가 같은 값을 봐야 하므로 **가장 가까운 공통 부모**에 둡니다.
-- `v` → `BookForm`: 입력 필드와 미리보기가 같은 값을 공유합니다.
-- `toast` → `App`: 어느 페이지에서든 알림을 띄워야 하므로 최상단에 두고 Context로 호출합니다.
-- `path` → `App`: 화면 전환을 결정하는 값입니다.
-
-**일부러 올리지 않은 것: `books`**
-- `HomePage`와 `BookListPage`가 각자 `useBooks()`를 호출합니다. **훅의 state는 컴포넌트 인스턴스마다 따로 생기므로** 두 페이지가 같은 데이터를 공유하지 않습니다.
-- 등록·수정·삭제 후 `go()`로 이동하면 다음 페이지가 **새로 마운트되면서 다시 조회**합니다. 그래서 목록을 직접 갱신하는 코드가 필요 없고 항상 최신 데이터가 보입니다.
-- 대신 페이지마다 같은 데이터를 다시 요청합니다. 규모가 커지면 Context나 캐시 라이브러리로 올리는 것을 고려할 수 있습니다.
-
-**`initial`(props)을 `useState`로 복사하는 부분**
-- `BookForm`은 `useState(initial)`로 값을 **처음 한 번만** 복사합니다. 이후 `initial`이 바뀌어도 자동 반영되지 않습니다.
-- 그래서 `BookFormPage`가 `book` 로딩이 끝난 **뒤에만** `BookForm`을 렌더링하고, `App`이 `key={id}`로 id마다 컴포넌트를 새로 만듭니다.
-
-### 6-6. 이벤트 → 상태 변경 → 렌더링 변화
-
-| 사용자 이벤트 | 바뀌는 state | 렌더링 변화 |
-|---|---|---|
-| 검색어 입력 / 별점 선택 | `q` / `min` | 목록이 즉시 필터링, 결과 없으면 "조건에 맞는 책이 없습니다." |
-| 폼 입력 | `v` | 아래 **미리보기 카드**와 메모 글자 수(`n/200`) 갱신 |
-| 제출 클릭 | `errors`, `submitting` | 필드별 에러 표시 / 버튼이 "처리 중..."으로 비활성화 |
-| 저장·삭제 성공 | `toast` | 화면 하단 토스트 표시 후 2.5초 뒤 사라짐 |
-| 삭제 클릭 | `ask` | "정말 삭제 / 취소" 버튼으로 전환 |
-| 페이지 진입 / 다시 시도 | `loading`, `error`, `books` | 스피너 → 목록 / 에러 + 다시 시도 / 빈 상태 |
-| 메뉴 클릭 | URL hash → `path` | 해당 페이지로 교체, 메뉴 강조 변경 |
-
-### 6-7. 로딩 / 에러 / 빈 상태 처리
-
-모든 데이터 화면이 같은 순서로 분기하고, 같은 컴포넌트를 재사용합니다.
-
-```jsx
-{loading ? <Loading />
-  : error ? <ErrorState message={error} onRetry={reload} />
-  : books.length === 0 ? <EmptyState message="표시할 데이터가 없습니다." action={...} />
-  : <BookList books={books} />}
-```
-
-| 상태 | 컴포넌트 | 문구 |
-|---|---|---|
-| 로딩 | `Loading` | 불러오는 중... (스피너) |
-| 에러 | `ErrorState` | 요청에 실패했습니다. 다시 시도하세요. + 원인 + 다시 시도 버튼 |
-| 빈 상태 | `EmptyState` | 표시할 데이터가 없습니다. / 조건에 맞는 책이 없습니다. |
-
-## 7. useEffect — 언제 실행되고, 무엇에 의존하며, 데이터 요청과 어떤 관계인가
-
-### 7-1. 언제 실행되는가
-
-<img width="1266" height="826" alt="image" src="https://github.com/user-attachments/assets/9ddf9dc5-fd04-4e7c-8e43-2d9ab4cc05bc" />
-
-<img width="1266" height="466" alt="image" src="https://github.com/user-attachments/assets/3ff5f6f4-82aa-4a8e-a51e-142f1d8cb554" />
-
-
-<img width="1266" height="598" alt="image" src="https://github.com/user-attachments/assets/962d864a-4a47-4f28-aa52-f2b2f1a6b636" />
-
-왜 useCallback이 필요한가
-
-함수는 렌더링할 때마다 새로 만들어집니다. 만약 useCallback 없이 load를 그냥 선언하면 다음과 같은 일이 벌어집니다.
-
-렌더링할 때마다 load가 새 함수가 됩니다.
-useEffect는 [load]가 바뀌었다고 판단해 다시 실행합니다.
-다시 요청을 보내고, 응답이 오면 상태를 바꿉니다.
-상태가 바뀌었으니 또 렌더링합니다.
-1번으로 돌아가 무한 요청이 발생합니다.
-### 7-2. 프로젝트의 useEffect 3개
-
-| 위치 | 코드 | 의존성 | 실행 시점 | 하는 일 |
-|---|---|---|---|---|
-| `useHashRoute` | `addEventListener('hashchange', f)` | `[]` | 앱 마운트 시 1회 | 주소(hash)가 바뀔 때마다 `setPath` 호출. cleanup에서 `removeEventListener`로 리스너 해제 |
-| `useBooks` | `load()` | `[load]` | `HomePage` / `BookListPage` 마운트 시 | 책 **목록** 조회 |
-| `useBook(id)` | `load()` | `[load]` → `load`는 `[id]`에 의존 | `BookDetailPage` / `BookFormPage` 마운트 시, `id`가 바뀔 때 | 책 **1권** 조회 |
-
-### 7-3. 의존성이 연결되는 방식
-
-```jsx
-// useBook(id) — id가 바뀌면 load가 새로 만들어지고 → effect가 다시 실행된다
-const load = useCallback(async () => {
-  setLoading(true); setError(null);
-  const { data, error } = await db.from('books').select('*').eq('id', id).maybeSingle();
-  if (error) setError(error.message); else setBook(data);
-  setLoading(false);
-}, [id]);                          // ① id가 바뀔 때만 load 함수가 새로 만들어짐
-
-useEffect(() => { load(); }, [load]);   // ② load가 바뀔 때만 effect 실행
-```
-
-- `useBook`은 **`id` → `useCallback` → `load` → `useEffect`** 순서로 의존성이 이어집니다. 즉 `id`가 바뀌면 자동으로 다시 조회합니다.
-- `useBooks`의 `load`는 `useCallback(..., [])`이라 함수가 한 번만 만들어지므로, effect도 **마운트 시 1회**만 실행됩니다.
-- **왜 `useCallback`으로 감쌌나?** effect의 의존성 배열에 `load`를 넣어야 하는데, 함수는 렌더링마다 새로 만들어집니다. 그대로 두면 `load`가 매번 바뀌어 effect가 매번 실행되고, `load` 안의 `setLoading` 때문에 다시 렌더링되는 **무한 루프**가 됩니다. `useCallback`으로 함수의 정체성을 고정해 이를 막았습니다.
-- 같은 `load`를 `reload`로 내보내서, 에러 화면의 **"다시 시도"** 버튼(`onRetry`)이 effect를 거치지 않고 직접 호출합니다.
-
-### 7-4. 데이터 요청과의 관계 — 조회는 effect, 쓰기는 이벤트 핸들러
-
-| 요청 | 어디서 실행하나 | 이유 |
-|---|---|---|
-| 목록 조회 (`select`) | `useBooks`의 **useEffect** | 사용자의 행동 없이 "화면이 나타났을 때" 자동으로 필요함 |
-| 상세 조회 (`select ... eq('id')`) | `useBook`의 **useEffect** | 화면이 나타나거나 `id`가 바뀌었을 때 필요함 |
-| 등록 / 수정 (`insert`, `update`) | `BookFormPage.save` — **submit 이벤트 핸들러** | 사용자가 제출을 눌렀을 때만 실행해야 함 |
-| 삭제 (`delete`) | `BookDetailPage.del` — **클릭 이벤트 핸들러** | 사용자가 "정말 삭제"를 눌렀을 때만 실행해야 함 |
-| 다시 시도 | `ErrorState`의 `onRetry` → `reload()` | 사용자가 버튼을 눌렀을 때 직접 호출 |
-
-> 정리: **"화면이 나타나서 필요한 요청"은 useEffect, "사용자가 시킨 요청"은 이벤트 핸들러**에서 실행합니다.
-
-### 7-5. 조회 흐름 (`/books` 진입 시)
-
-```mermaid
-sequenceDiagram
-  participant R as React
-  participant P as BookListPage
-  participant H as useBooks 훅
-  participant S as Supabase
-
-  R->>P: ① 첫 렌더 (loading=true, books=[])
-  P-->>R: Loading 컴포넌트 반환 → 화면에 스피너 표시
-  R->>H: ② 화면 반영 후 useEffect 실행 → load()
-  H->>S: ③ select('*') 요청
-  S-->>H: ④ data 또는 error
-  H->>R: setBooks / setError + setLoading(false)
-  R->>P: ⑤ 리렌더 → 목록 / 에러 / 빈 상태 중 하나 표시
-```
-
-| 단계 | state | 화면 |
-|---|---|---|
-| 요청 중 | `loading=true` | `Loading` (스피너) |
-| 성공, 데이터 있음 | `books=[...]`, `loading=false` | `BookList` |
-| 성공, 데이터 없음 | `books=[]`, `loading=false` | `EmptyState` ("표시할 데이터가 없습니다.") |
-| 실패 | `error="..."`, `loading=false` | `ErrorState` + "다시 시도" |
-
-**다른 시나리오**
-- **상세 → 다른 책으로 이동**: `id`가 바뀜 → `useCallback([id])`로 `load`가 새로 만들어짐 → effect 재실행 → 재조회. (앱에서는 `key={id}`로 컴포넌트가 새로 만들어지기도 합니다.)
-- **저장/삭제 후 목록으로 이동**: `go('/books')` → `BookListPage`가 새로 마운트됨 → effect 실행 → **자동 재조회**. 그래서 목록을 직접 갱신하는 코드가 없어도 항상 최신입니다. (6-5 참고)
-- **언마운트**: `useHashRoute`의 cleanup이 `hashchange` 리스너를 해제합니다. 조회 effect에는 정리할 것이 없어 cleanup이 없습니다.
-
-### 7-6. 알아둘 점 (한계와 개선 여지)
-
-- **등록 화면(`/books/new`)에서도 `useBook('')`이 호출됩니다.** Hooks는 조건부로 호출할 수 없어서 훅 자체는 항상 실행하고, 결과는 `id &&` 조건으로 무시합니다. 그 결과 불필요한 조회 요청이 한 번 나갑니다. 개선하려면 `useBook` 안에서 `id`가 없으면 요청 없이 바로 종료하도록 바꾸면 됩니다.
-- **요청 취소 처리가 없습니다.** 응답이 오기 전에 다른 `id`로 바뀌면 이전 응답이 늦게 도착할 수 있는데, 현재는 `key={id}`로 컴포넌트를 새로 만들어 문제를 피합니다. 더 안전하게 하려면 cleanup에서 "무시 플래그"나 `AbortController`로 이전 요청을 무효화합니다.
-- **페이지가 바뀔 때마다 다시 조회합니다.** 데이터를 공유하는 캐시가 없기 때문입니다. 단순하고 항상 최신이라는 장점이 있고, 요청이 중복된다는 단점이 있습니다.
-
-## 8. 보안 메모
-
-- 클라이언트에는 **Publishable(anon) key만** 사용합니다. secret / `service_role` key는 코드와 레포에 절대 넣지 않습니다.
-- 학습용으로 RLS 정책을 전체 허용(`public all`)했습니다. 실제 서비스라면 Auth를 붙이고 사용자별 정책으로 바꿔야 합니다.
