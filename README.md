@@ -112,6 +112,8 @@ python3 -m http.server 5173
 | `App (routing)` | 라우팅 + 전역 알림 | `App` |
 
 ---
+reat에서 컴퓨넌트가 왜 필요한지 해당 책장 독서기록에서 어떤 기준으로 컴포넌트를 쪼갰는지 다이어그램
+
 <img width="1266" height="505" alt="image" src="https://github.com/user-attachments/assets/971f0ed7-1e9a-4b74-af6d-3c5fe2dd6cd5" />
 <img width="1066" height="754" alt="image" src="https://github.com/user-attachments/assets/e1d93062-3baa-4cb6-add1-be2cb22a5d81" />
 <img width="1196" height="594" alt="image" src="https://github.com/user-attachments/assets/47c75f63-8171-4c29-ad0e-c37db066aab6" />
