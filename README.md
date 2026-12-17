@@ -331,6 +331,10 @@ sequenceDiagram
   R->>P: ⑤ 리렌더 → 목록 / 에러 / 빈 상태 중 하나 표시
 ```
 ---
+비동기 흐름에서 로딩/성공/실패/빈 상태를 React UI로 어떻게 표현
+<img width="1297" height="838" alt="image" src="https://github.com/user-attachments/assets/5ab68d7c-122a-44b6-b242-ef2b4148a58f" />
+
+---
 하나의 기능”을 만들기 위해 라우팅 → 컴포넌트 → 상태 → 이벤트 → 렌더링이 어떻게 연결
 <img width="988" height="847" alt="image" src="https://github.com/user-attachments/assets/344b7084-89e6-40aa-989c-dc6e1ac1bd6f" />
 <img width="1219" height="362" alt="image" src="https://github.com/user-attachments/assets/bcfca627-e708-4999-9038-29b309838c78" />
