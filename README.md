@@ -112,82 +112,16 @@ python3 -m http.server 5173
 | `App (routing)` | 라우팅 + 전역 알림 | `App` |
 
 ---
+<img width="1266" height="505" alt="image" src="https://github.com/user-attachments/assets/971f0ed7-1e9a-4b74-af6d-3c5fe2dd6cd5" />
+<img width="1066" height="754" alt="image" src="https://github.com/user-attachments/assets/e1d93062-3baa-4cb6-add1-be2cb22a5d81" />
+<img width="1196" height="594" alt="image" src="https://github.com/user-attachments/assets/47c75f63-8171-4c29-ad0e-c37db066aab6" />
 
-코드 구조
+그림에 없는 마지막 기준은 상태를 그 상태를 쓰는 컴포넌트 안에 둔다는 것입니다.
 
-한 파일 안에서 주석으로 층을 나누었습니다.
-
-lib/supabaseClient  → db, api                      서버와 통신
-hooks               → useHashRoute, useBooks, useBook   데이터·라우팅 로직
-components          → Button, Field, Stars, Loading, ErrorState, EmptyState,
-                      BookCard, BookList, Layout, BookForm, SupabaseSetup
-pages               → HomePage, BookListPage, BookDetailPage,
-                      BookFormPage, NotFoundPage
-                      
-App                 → 주소에 맞는 페이지 선택
-컴포넌트 트리
-App  (ToastCtx.Provider)
-└── Layout  (공통 헤더 + 내비게이션)
-    ├── HomePage
-    │   ├── BookList → BookCard → Stars
-    │   ├── Loading / ErrorState / EmptyState
-    │   └── SupabaseSetup → Field, Button
-    ├── BookListPage
-    │   └── BookList → BookCard → Stars
-    ├── BookDetailPage → Stars, Button
-    ├── BookFormPage
-    │   └── BookForm → Field, BookCard(미리보기), Button
-    └── NotFoundPage → EmptyState
-    
-컴포넌트를 나눈 기준
-왜 컴포넌트로 나누나
-재사용: 한 번 만든 조각을 여러 곳에서 쓰고, 고칠 때는 한 곳만 바꿉니다.
-관심사 분리: 데이터 가져오기, 화면 그리기, 페이지 고르기가 섞이지 않습니다.
-상태 범위 제한: 상태를 필요한 곳에만 두어 다른 곳에 영향을 주지 않습니다.
-가독성: <BookList books={shown} /> 한 줄로 의도가 드러납니다.
-
-1. 두 번 이상 반복되는 UI는 뺀다
-BookCard: 홈, 목록, 폼 미리보기에서 함께 씁니다. 그래서 미리보기가 실제 카드와 항상 같습니다.
-Stars: 카드와 상세 페이지에서 별점을 그립니다.
-Button: loading일 때 "처리 중..."을 보여주고 비활성화하는 동작을 한곳에 모았습니다.
-
-3. 반복되는 화면 상태 패턴도 컴포넌트로
-
-데이터를 불러오는 모든 페이지는 로딩, 에러, 빈 목록, 정상의 네 경우를 처리합니다. Loading, ErrorState, EmptyState 덕분에 페이지에서는 분기만 쓰면 됩니다.
-
-jsx
-loading ? <Loading /> : error ? <ErrorState .../> : books.length === 0 ? <EmptyState .../> : <BookList .../>
-
-3. 데이터 로직(hooks)과 화면(components)을 분리
-
-useBooks, useBook은 Supabase 호출과 로딩·에러 상태만 다루고 화면을 모릅니다. BookCard는 데이터가 어디서 왔는지 모릅니다. 백엔드를 바꿔도 화면 컴포넌트는 손대지 않아도 됩니다.
-
-4. 라우트 하나 = 페이지 컴포넌트 하나
-
-App은 주소를 보고 페이지를 고르기만 하고, 공통 헤더는 Layout이 감쌉니다.
-
-5. "무엇을 할지"는 props로 받는다
-BookCard는 onClick만 받고, 어디로 갈지는 BookList가 정합니다. 미리보기에서는 빈 함수를 넘겨 클릭해도 아무 일이 없게 합니다.
-BookForm은 initial, submitLabel, onSubmit을 받아 추가와 수정이 같은 폼을 공유합니다. 둘의 차이(insert/update, 초기값)는 BookFormPage가 처리합니다.
-
-6. 상태는 쓰는 곳에 둔다
-상태	위치
-입력값, 검증 에러, 제출 중 여부	BookForm
-검색어, 최소 별점	BookListPage
-삭제 확인 여부	BookDetailPage
-토스트 알림	ToastCtx (Context, 여러 페이지 공용)
-
-7. 독립된 기능은 통째로 하나에
-
-SupabaseSetup은 입력, 연결 테스트, 저장, 안내 SQL까지 자체 상태를 가진 하나의 기능이라 <SupabaseSetup /> 한 줄로 붙이고 뗄 수 있습니다.
-
-요약: 반복되면 뺀다 · 역할이 다르면 나눈다 · 상태는 쓰는 곳에 둔다
-
-개선할 점
-[ ] Field의 <label>을 htmlFor/id로 입력창과 연결 (접근성)
-[ ] 실제 프로젝트 구조로 파일 분리 (lib/, hooks/, components/, pages/) + Vite 빌드
-[ ] Supabase Auth로 로그인하고 사용자별 RLS 정책 적용
-[ ] 브라우저 Babel 변환 대신 사전 빌드로 초기 로딩 속도 개선
+입력값과 검증 에러는 BookForm 안에 있습니다.
+검색어와 최소 별점 필터는 BookListPage 안에 있습니다.
+삭제 확인 여부는 BookDetailPage 안에 있습니다.
+토스트 알림처럼 여러 페이지가 함께 쓰는 것만 ToastCtx로 위에서 내려줍니다.
 
 ---
 ## 6. props와 state — 상태를 어디에 두었는가
