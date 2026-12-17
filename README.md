@@ -252,18 +252,15 @@ sequenceDiagram
 
 ### 7-1. 언제 실행되는가
 
-- 컴포넌트 함수는 **렌더링 중에 JSX를 계산하는 일만** 합니다. 서버 요청처럼 화면 밖의 일(부수 효과)은 렌더링이 끝나 **화면에 반영된 뒤** `useEffect`에서 실행합니다.
-- 실행 시점은 의존성 배열이 결정합니다.
+<img width="719" height="942" alt="image" src="https://github.com/user-attachments/assets/503ce1d2-bf77-4ef3-b9ac-ec6533f3b664" />
+<img width="1200" height="558" alt="image" src="https://github.com/user-attachments/assets/21c28fcd-e8ab-433d-947c-2c607837ecc3" />
+<img width="719" height="788" alt="image" src="https://github.com/user-attachments/assets/126c8d03-3108-48ec-af8b-e329e1052cf3" />
+<main key={path}> 때문에 경로가 바뀔 때마다 페이지가 새로 마운트돼요. 
+그래서 "내 책"으로 돌아오면 목록을 매번 다시 받아와요.
 
-| 의존성 배열 | 실행 시점 | 이 프로젝트에서 |
-|---|---|---|
-| 생략 | 매 렌더링 후 | 사용하지 않음 (무한 루프 위험) |
-| `[]` | 마운트 후 **1회** | `useHashRoute` |
-| `[a, b]` | 마운트 후 1회 + `a` 또는 `b`가 **바뀔 때마다** | `useBooks`, `useBook` |
-
-- effect가 함수를 반환하면 그것이 **cleanup**입니다. 다음 effect 실행 직전, 그리고 언마운트될 때 실행됩니다.
-- 이 앱은 `React.StrictMode`를 쓰지 않고 production 빌드를 사용하므로, 개발 모드의 effect 이중 실행은 일어나지 않습니다.
-
+이 설계는 항상 최신 데이터를 보여 준다는 장점이 있어요. 
+대신 같은 데이터를 반복해서 요청하게 돼요. 
+자주 오가는 화면이라면 캐시를 두는 방법(React Query 같은 라이브러리)을 쓸 수 있어요.
 ### 7-2. 프로젝트의 useEffect 3개
 
 | 위치 | 코드 | 의존성 | 실행 시점 | 하는 일 |
