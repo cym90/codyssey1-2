@@ -112,6 +112,12 @@ python3 -m http.server 5173
 | `App (routing)` | 라우팅 + 전역 알림 | `App` |
 
 ---
+react에서 컴포넌트가 왜 필요한지, 
+그리고 본인이 어떤 기준으로 컴포넌트를 쪼갰는지 설명
+<img width="1219" height="470" alt="image" src="https://github.com/user-attachments/assets/46884051-427d-43de-9f5b-972056e21a3f" />
+<img width="1219" height="1065" alt="image" src="https://github.com/user-attachments/assets/7398f463-f19f-4401-86b2-2067baa1949d" />
+<img width="1219" height="727" alt="image" src="https://github.com/user-attachments/assets/8cc3df89-1bd9-4f7b-b3bb-1d2f279c44d0" />
+
 
 ## 6. props와 state — 상태를 어디에 두었는가
 
