@@ -255,12 +255,16 @@ sequenceDiagram
 <img width="719" height="942" alt="image" src="https://github.com/user-attachments/assets/503ce1d2-bf77-4ef3-b9ac-ec6533f3b664" />
 <img width="1200" height="558" alt="image" src="https://github.com/user-attachments/assets/21c28fcd-e8ab-433d-947c-2c607837ecc3" />
 <img width="719" height="788" alt="image" src="https://github.com/user-attachments/assets/126c8d03-3108-48ec-af8b-e329e1052cf3" />
-<main key={path}> 때문에 경로가 바뀔 때마다 페이지가 새로 마운트돼요. 
+
+
+<main key={path}> 
+때문에 경로가 바뀔 때마다 페이지가 새로 마운트돼요. 
 그래서 "내 책"으로 돌아오면 목록을 매번 다시 받아와요.
 
 이 설계는 항상 최신 데이터를 보여 준다는 장점이 있어요. 
 대신 같은 데이터를 반복해서 요청하게 돼요. 
 자주 오가는 화면이라면 캐시를 두는 방법(React Query 같은 라이브러리)을 쓸 수 있어요.
+
 ### 7-2. 프로젝트의 useEffect 3개
 
 | 위치 | 코드 | 의존성 | 실행 시점 | 하는 일 |
