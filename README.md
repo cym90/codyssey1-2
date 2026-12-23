@@ -3,7 +3,7 @@
 읽은 책의 **제목 · 저자 · 별점 · 짧은 메모**를 기록하고, 목록에서 검색·필터링하고, 수정·삭제할 수 있는 React SPA입니다.
 백엔드는 **Supabase**(원격 DB)를 사용하며, 이 프로젝트의 핵심은 UI보다 **React의 컴포넌트 구조와 데이터 흐름(props / state / 이벤트 / 렌더링)** 입니다.
 
-- 🔗 배포 URL: `<배포 URL을 여기에 입력>`
+- 🔗 배포 URL: `<file:///E:/%EA%B2%BD%EB%82%A8CODYSSEY/1-2(%EC%A0%9C%EC%B6%9C%EC%9A%A9)/%EC%B1%85%EC%9E%A5%20-%20%EB%8F%85%EC%84%9C%20%EA%B8%B0%EB%A1%9D.html>`
 - 🔗 GitHub: `<레포지토리 URL을 여기에 입력>`
 
 ---
